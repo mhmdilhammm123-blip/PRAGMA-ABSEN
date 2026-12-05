@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Absen PRAGMA</title>
+<style>
+:root{--bg:#F3F5F8;--sf:#fff;--tx:#16202F;--mu:#5E6B7E;--ln:#D9DFE8;--ink:#1B2A41;--ac:#F5A524;--act:#1B1300;--ok:#1E8E5A;--bad:#C23B3B}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1623;--sf:#182233;--tx:#E8ECF3;--mu:#9AA6B8;--ln:#2A3750;--ink:#0B111C;--ok:#4CC38A;--bad:#EF7B7B}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:var(--ink);color:#fff;padding:16px}
+header h1{margin:0;font-size:24px;letter-spacing:-.4px}header b{color:var(--ac)}
+main{max-width:640px;margin:auto;padding:16px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{margin:0 0 4px;font-size:19px}h3{margin:0 0 6px;font-size:16px}
+.mu{color:var(--mu);font-size:13px}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 3px}
+input,textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:9px 10px}
+.nl{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;max-height:280px;overflow:auto}
+button{font:inherit;cursor:pointer;border-radius:8px;padding:9px 14px;border:1px solid var(--ln);background:none;color:var(--tx)}
+button.on{background:var(--ac);color:var(--act);border-color:var(--ac);font-weight:600}
+button.p{background:var(--ac);color:var(--act);border:0;font-weight:700;width:100%;padding:12px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.msg{padding:10px 12px;border-radius:8px;margin:10px 0;font-weight:600;border:1px solid var(--ok);color:var(--ok)}
+.msg.e{border-color:var(--bad);color:var(--bad)}
+:focus-visible{outline:3px solid #2563B8;outline-offset:1px}
+</style>
+</head>
+<body>
+<header><h1>Absen <b>PRAGMA</b></h1></header>
+<main id="app"><p class="mu">Memuat...</p></main>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycby8MB2f1hSH0PiFaBN3ZM9k6NJh9zaDr90Vea0Bfc2TZIIjKitsb4kA5SpmsfYtm1IZ/exec';
+const CODE = (new URLSearchParams(location.search).get('e') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+let I = null, SEL = 0, Q = '', MSG = null, BUSY = false;
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const card = (h, p) => `<div class="card"><h2>${h}</h2><p class="mu">${p}</p></div>`;
+const LBL = { buka: 'Absen dibuka', tutup: 'Absen ditutup', belum: 'Belum dibuka' };
+
+async function getInfo() {
+  const r = await fetch(API + '?action=info&e=' + encodeURIComponent(CODE));
+  return r.json();
+}
+async function load() {
+  if (!CODE) { $('#app').innerHTML = card('Link tidak lengkap', 'Buka link atau pindai QR dari sekretaris.'); return; }
+  try { I = await getInfo(); draw(); }
+  catch (e) { $('#app').innerHTML = card('Gagal memuat', 'Muat ulang halaman, lalu coba lagi.'); }
+}
+
+function names() {
+  const q = Q.toLowerCase();
+  const l = I.names.filter(m => !q || m.n.toLowerCase().includes(q));
+  return l.map(m => `<button class="${SEL == m.i ? 'on' : ''}" onclick="pick(${m.i})">${esc(m.n)}</button>`).join('')
+    || '<p class="mu">Nama tidak ditemukan. Hubungi sekretaris.</p>';
+}
+function pick(i) { SEL = i; MSG = null; draw(); }
+function find(v) { Q = v; $('#nl').innerHTML = names(); }
+
+function draw() {
+  if (!I || !I.ok) { $('#app').innerHTML = card('Acara tidak ditemukan', 'Periksa kembali link atau QR dari sekretaris.'); return; }
+  const sel = I.names.find(m => m.i == SEL);
+  const open = I.state === 'buka';
+  $('#app').innerHTML = `
+  <div class="card"><h2>${esc(I.title)}</h2>
+   <div class="mu">${esc(I.date)} &middot; ${esc(I.start)}-${esc(I.deadline)} &middot; ${LBL[I.state]}</div>
+   <label for="q">Cari dan pilih namamu</label>
+   <input id="q" placeholder="Ketik untuk mencari" value="${esc(Q)}" oninput="find(this.value)" autocomplete="off">
+   <div class="nl" id="nl">${names()}</div>
+   <p class="mu" style="margin:0 0 8px"><b>${sel ? 'Dipilih: ' + esc(sel.n) : 'Belum memilih nama'}</b></p>
+   ${I.askDiv ? `<label for="dv">${esc(I.label)} kamu</label><input id="dv" value="${esc(sel ? sel.d : '')}" placeholder="Contoh: Humas">` : ''}
+   <button class="p" onclick="send('hadir')" ${open && sel && !BUSY ? '' : 'disabled'}>${BUSY ? 'Mengirim...' : 'Absen sekarang'}</button>
+   ${open ? '' : `<p class="mu">${I.state === 'belum' ? 'Absen belum dibuka.' : 'Absen sudah ditutup.'}</p>`}
+   ${MSG ? `<div class="msg ${MSG.ok ? '' : 'e'}" role="status">${esc(MSG.msg)}</div>` : ''}
+  </div>
+  <div class="card"><h3>Tidak bisa hadir? Ajukan izin</h3>
+   <p class="mu" style="margin:0">Pilih namamu di atas, lalu tulis alasannya.</p>
+   <label for="rs">Alasan</label><textarea id="rs" rows="2" placeholder="Contoh: ada ujian di jam yang sama"></textarea>
+   <p><button onclick="send('izin')" ${sel && !BUSY ? '' : 'disabled'}>Kirim izin</button></p>
+  </div>
+  <p class="mu">Datamu hanya bisa dilihat sekretaris.</p>`;
+}
+
+async function send(kind) {
+  BUSY = true; MSG = null;
+  const div = $('#dv') ? $('#dv').value : '', reason = $('#rs') ? $('#rs').value : '';
+  draw();
+  try {
+    const r = await fetch(API, { method: 'POST', body: JSON.stringify({ code: CODE, row: SEL, div, kind, reason }) });
+    MSG = await r.json();
+    if (MSG.ok) { SEL = 0; Q = ''; }
+    BUSY = false;
+    try { I = await getInfo(); } catch (e) {}
+  } catch (e) {
+    BUSY = false; MSG = { ok: false, msg: 'Gagal mengirim. Coba lagi.' };
+  }
+  draw();
+}
+load();
+</script>
+</body>
+</html>
