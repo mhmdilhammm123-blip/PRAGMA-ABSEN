@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Absen PRAGMA</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+:root{--bg:#F3F5F8;--sf:#fff;--tx:#16202F;--mu:#5E6B7E;--ln:#D9DFE8;--ink:#1B2A41;--ac:#F5A524;--act:#1B1300;--ok:#1E8E5A;--bad:#C23B3B}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1623;--sf:#182233;--tx:#E8ECF3;--mu:#9AA6B8;--ln:#2A3750;--ink:#0B111C;--ok:#4CC38A;--bad:#EF7B7B}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:var(--ink);color:#fff;padding:16px}
+header h1{margin:0;font-size:24px;letter-spacing:-.4px}header b{color:var(--ac)}
+main{max-width:640px;margin:auto;padding:16px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{margin:0 0 4px;font-size:19px}
+.mu{color:var(--mu);font-size:13px}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 3px}
+input{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:10px}
+button{font:inherit;cursor:pointer;border-radius:8px;padding:10px 14px;border:1px solid var(--ln);background:none;color:var(--tx)}
+button.p{background:var(--ac);color:var(--act);border:0;font-weight:700;width:100%;padding:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row button{flex:1}
+.msg{padding:10px 12px;border-radius:8px;margin:10px 0;font-weight:600;border:1px solid var(--ok);color:var(--ok)}
+.msg.e{border-color:var(--bad);color:var(--bad)}
+canvas{width:100%;height:auto;border:1px solid var(--ln);border-radius:8px;background:#fff}
+:focus-visible{outline:3px solid #2563B8;outline-offset:1px}
+</style>
+</head>
+<body>
+<header><h1>QR <b>Absen PRAGMA</b></h1></header>
+<main>
+<div class="card">
+ <h2>Buat QR acara</h2>
+ <p class="mu">Tempel link absen (kolom Link absen di sheet Acara) atau cukup kode acaranya (kolom Kode).</p>
+ <label for="in">Link atau kode acara</label>
+ <input id="in" placeholder="Contoh: k3x9ab" autocomplete="off">
+ <p><button class="p" onclick="make()">Buat QR</button></p>
+ <div id="msg"></div>
+</div>
+<div class="card" id="res" hidden>
+ <canvas id="cv"></canvas>
+ <div class="row">
+  <button class="p" onclick="dl()">Unduh gambar (PNG)</button>
+ </div>
+ <div class="row">
+  <button onclick="share()">Bagikan</button>
+  <button onclick="copyLink()">Salin link</button>
+ </div>
+ <p class="mu">Gambar ini bisa langsung dikirim ke grup atau dicetak. Anggota cukup memindai QR atau membuka link di bawahnya.</p>
+</div>
+</main>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycby8MB2f1hSH0PiFaBN3ZM9k6NJh9zaDr90Vea0Bfc2TZIIjKitsb4kA5SpmsfYtm1IZ/exec';
+const $ = s => document.querySelector(s);
+let LINK = '', CODE = '', INFO = null;
+
+function note(t, err) { $('#msg').innerHTML = t ? '<div class="msg ' + (err ? 'e' : '') + '">' + t + '</div>' : ''; }
+function parse(v) {
+  v = (v || '').trim();
+  try { const e = new URL(v).searchParams.get('e'); if (e) return e.toLowerCase().replace(/[^a-z0-9]/g, ''); } catch (x) {}
+  return v.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+async function make() {
+  if (typeof qrcode === 'undefined') { note('Pustaka QR gagal dimuat. Periksa koneksi internet, lalu muat ulang.', 1); return; }
+  const code = parse($('#in').value);
+  if (!code) { note('Isi link atau kode acara dulu.', 1); return; }
+  CODE = code; INFO = null;
+  LINK = new URL('./?e=' + code, location.href).href;
+  note('Membuat QR...');
+  try {
+    const r = await fetch(API + '?action=info&e=' + encodeURIComponent(code));
+    const j = await r.json();
+    if (j && j.ok) INFO = j;
+  } catch (x) {}
+  if (INFO) note(''); else note('Detail acara tidak terbaca. QR tetap dibuat dari kode, tetapi pastikan kodenya benar.', 1);
+  draw();
+  $('#res').hidden = false;
+  $('#res').scrollIntoView({ behavior: 'smooth' });
+}
+function wrap(x, t, mw, max) {
+  const w = t.split(' '); const lines = []; let c = '';
+  w.forEach(s => { const n = c ? c + ' ' + s : s; if (x.measureText(n).width > mw && c) { lines.push(c); c = s; } else c = n; });
+  if (c) lines.push(c);
+  return lines.slice(0, max);
+}
+function draw() {
+  const W = 1080, off = document.createElement('canvas'); off.width = W; off.height = 1900;
+  const x = off.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, 1900);
+  x.fillStyle = '#1B2A41'; x.fillRect(0, 0, W, 220);
+  x.font = '800 88px system-ui,sans-serif'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  const a = 'Absen ', b = 'PRAGMA', wa = x.measureText(a).width, wb = x.measureText(b).width, s0 = (W - wa - wb) / 2;
+  x.fillStyle = '#fff'; x.fillText(a, s0, 142);
+  x.fillStyle = '#F5A524'; x.fillText(b, s0 + wa, 142);
+  x.textAlign = 'center';
+  const title = INFO ? INFO.title : 'Absen kehadiran';
+  x.fillStyle = '#16202F'; x.font = '700 64px system-ui,sans-serif';
+  const L = wrap(x, title, 920, 3);
+  L.forEach((t, i) => x.fillText(t, W / 2, 330 + i * 78));
+  let y = 330 + (L.length - 1) * 78;
+  if (INFO) {
+    x.fillStyle = '#5E6B7E'; x.font = '400 38px system-ui,sans-serif';
+    const d = new Date(INFO.date + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    x.fillText(d, W / 2, y + 70);
+    x.fillText(INFO.start + ' - ' + INFO.deadline, W / 2, y + 124);
+    y += 124;
+  }
+  const q = qrcode(0, 'M'); q.addData(LINK); q.make();
+  const n = q.getModuleCount(), cell = Math.floor(760 / (n + 8)), size = (n + 8) * cell;
+  const x0 = Math.round((W - size) / 2), y0 = y + 60;
+  x.fillStyle = '#fff'; x.fillRect(x0 - 6, y0 - 6, size + 12, size + 12);
+  x.strokeStyle = '#D9DFE8'; x.lineWidth = 4; x.strokeRect(x0 - 6, y0 - 6, size + 12, size + 12);
+  x.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) x.fillRect(x0 + (c + 4) * cell, y0 + (r + 4) * cell, cell, cell);
+  const y1 = y0 + size + 90;
+  x.fillStyle = '#16202F'; x.font = '700 54px system-ui,sans-serif';
+  x.fillText('Pindai QR untuk absen', W / 2, y1);
+  x.fillStyle = '#5E6B7E'; let fs = 30; x.font = '400 ' + fs + 'px system-ui,sans-serif';
+  while (x.measureText(LINK).width > 1000 && fs > 16) { fs -= 2; x.font = '400 ' + fs + 'px system-ui,sans-serif'; }
+  x.fillText(LINK, W / 2, y1 + 62);
+  const H = y1 + 120, cv = $('#cv');
+  cv.width = W; cv.height = H;
+  cv.getContext('2d').drawImage(off, 0, 0);
+}
+function fname() {
+  const t = (INFO ? INFO.title : CODE).replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+  return 'QR-Absen-' + (t || CODE) + '.png';
+}
+function dl() {
+  $('#cv').toBlob(b => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = fname();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, 'image/png');
+}
+function share() {
+  $('#cv').toBlob(async b => {
+    const f = new File([b], fname(), { type: 'image/png' });
+    const t = INFO ? INFO.title : 'Absen PRAGMA';
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: t, text: 'Absen ' + t + ': ' + LINK }); } catch (x) {}
+    } else note('Perangkat ini tidak mendukung fitur bagikan. Gunakan tombol Unduh.', 1);
+  }, 'image/png');
+}
+function copyLink() {
+  try { navigator.clipboard.writeText(LINK).then(() => note('Link disalin.'), () => note(LINK)); } catch (x) { note(LINK); }
+}
+const P = new URLSearchParams(location.search).get('e');
+if (P) { $('#in').value = P; make(); }
+</script>
+</body>
+</html>
