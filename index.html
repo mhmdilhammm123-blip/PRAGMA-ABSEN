@@ -44,7 +44,6 @@ async function getInfo() {
   return r.json();
 }
 async function load() {
-  if (!CODE) { $('#app').innerHTML = card('Link tidak lengkap', 'Buka link atau pindai QR dari sekretaris.'); return; }
   try { I = await getInfo(); draw(); }
   catch (e) { $('#app').innerHTML = card('Gagal memuat', 'Muat ulang halaman, lalu coba lagi.'); }
 }
@@ -59,12 +58,12 @@ function pick(i) { SEL = i; MSG = null; draw(); }
 function find(v) { Q = v; $('#nl').innerHTML = names(); }
 
 function draw() {
-  if (!I || !I.ok) { $('#app').innerHTML = card('Acara tidak ditemukan', 'Periksa kembali link atau QR dari sekretaris.'); return; }
+  if (!I || !I.ok) { $('#app').innerHTML = card(CODE ? 'Acara tidak ditemukan' : 'Belum ada rapat', (I && I.msg) || 'Periksa kembali link atau QR dari sekretaris.'); return; }
   const sel = I.names.find(m => m.i == SEL);
   const open = I.state === 'buka';
   $('#app').innerHTML = `
   <div class="card"><h2>${esc(I.title)}</h2>
-   <div class="mu">${esc(I.date)} &middot; ${esc(I.start)}-${esc(I.deadline)} &middot; ${LBL[I.state]}</div>
+   <div class="mu">${esc(I.date)} &middot; ${esc(I.start)}-${esc(I.deadline)} &middot; ${LBL[I.state]}${I.state === 'belum' ? ' (dibuka ' + esc(I.opens) + ')' : ''}</div>
    <label for="q">Cari dan pilih namamu</label>
    <input id="q" placeholder="Ketik untuk mencari" value="${esc(Q)}" oninput="find(this.value)" autocomplete="off">
    <div class="nl" id="nl">${names()}</div>
@@ -87,7 +86,7 @@ async function send(kind) {
   const div = $('#dv') ? $('#dv').value : '', reason = $('#rs') ? $('#rs').value : '';
   draw();
   try {
-    const r = await fetch(API, { method: 'POST', body: JSON.stringify({ code: CODE, row: SEL, div, kind, reason }) });
+    const r = await fetch(API, { method: 'POST', body: JSON.stringify({ code: I.code, row: SEL, div, kind, reason }) });
     MSG = await r.json();
     if (MSG.ok) { SEL = 0; Q = ''; }
     BUSY = false;
